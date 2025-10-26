@@ -1,0 +1,474 @@
+/*
+ * Click nbfs://nbhost/SystemFileSystem/Templates/Licenses/license-default.txt to change this license
+ * Click nbfs://nbhost/SystemFileSystem/Templates/GUIForms/JFrame.java to edit this template
+ */
+package views;
+
+import com.fasterxml.jackson.databind.ObjectMapper;
+import javax.swing.JMenuItem;
+import java.awt.event.ActionEvent;
+import java.awt.event.ActionListener;
+import java.awt.BorderLayout;
+import java.awt.Color;
+import java.awt.Cursor;
+import java.awt.Dimension;
+import java.awt.FlowLayout;
+import java.awt.Font;
+import java.awt.Graphics;
+import java.awt.GridBagConstraints;
+import java.awt.GridBagLayout;
+import java.awt.Image;
+import java.awt.Insets;
+import java.awt.event.MouseAdapter;
+import java.awt.event.MouseEvent;
+import java.util.List;
+import javax.swing.ImageIcon;
+import javax.swing.JPanel;
+import javax.swing.JButton;
+import javax.swing.JOptionPane;
+import javax.swing.JTextField;
+import javax.swing.table.DefaultTableModel;
+import services.usuario_service;
+import models.usuario_model;
+import javax.swing.BorderFactory;
+import javax.swing.JFrame;
+import javax.swing.JLabel;
+import javax.swing.JPopupMenu;
+import javax.swing.JScrollPane;
+import javax.swing.JTable;
+import javax.swing.SwingUtilities;
+
+
+/**
+ *
+ * @author HP
+ */
+public class Consultar extends javax.swing.JFrame {
+
+    FondoPanel fondo = new FondoPanel();
+    private usuario_service service = new usuario_service();
+    private JTable tablaUsuarios;
+    private DefaultTableModel modeloTabla;
+    private JTextField txtBuscarId;
+    
+    public Consultar() {
+    setContentPane(fondo);
+    setTitle("Consulta de Usuarios");
+    setSize(800, 600);
+    setLocationRelativeTo(null);
+    setDefaultCloseOperation(JFrame.DISPOSE_ON_CLOSE);
+    setLayout(new BorderLayout());
+
+    // === Panel de búsqueda alineado a la izquierda ===
+    JPanel panelBusqueda = new JPanel(new FlowLayout(FlowLayout.LEFT, 15, 15));
+    panelBusqueda.setOpaque(false);
+
+    // Estilo del texto "Buscar por ID" sin fondo, letra blanca
+    JLabel lblBuscar = new JLabel("Buscar por ID:");
+    lblBuscar.setForeground(Color.WHITE);
+    lblBuscar.setFont(new Font("Segoe UI", Font.BOLD, 14));
+
+    txtBuscarId = new JTextField(10);
+    txtBuscarId.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+    txtBuscarId.setPreferredSize(new Dimension(150, 35));
+    txtBuscarId.setBackground(new Color(255, 255, 255, 230));
+    txtBuscarId.setBorder(BorderFactory.createLineBorder(new Color(200, 200, 200)));
+
+    JButton btnBuscar = new JButton("Buscar");
+    btnBuscar.setBackground(new Color(8, 184, 223));
+    btnBuscar.setForeground(Color.WHITE);
+    btnBuscar.setFont(new Font("Segoe UI", Font.BOLD, 14));
+    btnBuscar.setFocusPainted(false);
+    btnBuscar.setCursor(new Cursor(Cursor.HAND_CURSOR));
+    btnBuscar.addActionListener(e -> buscarUsuario());
+
+    panelBusqueda.add(lblBuscar);
+    panelBusqueda.add(txtBuscarId);
+    panelBusqueda.add(btnBuscar);
+
+    // === Tabla de usuarios con columna "Creación" ===
+    String[] columnas = {"ID", "Usuario", "Contraseña", "Nombre Completo", "Rol", "Creación"};
+    modeloTabla = new DefaultTableModel(columnas, 0) {
+        @Override
+        public boolean isCellEditable(int row, int column) {
+            return column != 0 && column != 4 && column != 5;
+        }
+    };
+
+    tablaUsuarios = new JTable(modeloTabla);
+    tablaUsuarios.setRowHeight(30);
+    tablaUsuarios.setFont(new Font("Segoe UI", Font.PLAIN, 14));
+    tablaUsuarios.getTableHeader().setFont(new Font("Segoe UI Semibold", Font.BOLD, 14));
+    tablaUsuarios.setSelectionBackground(new Color(8, 184, 223));
+    tablaUsuarios.setGridColor(Color.LIGHT_GRAY);
+    tablaUsuarios.getTableHeader().setBackground(new Color(8, 184, 223));
+    tablaUsuarios.getTableHeader().setForeground(Color.WHITE);
+
+    // === ScrollPane sin bordes visibles ===
+    JScrollPane scrollTabla = new JScrollPane(tablaUsuarios);
+    scrollTabla.setPreferredSize(new Dimension(700, 300));
+    scrollTabla.setBorder(BorderFactory.createEmptyBorder());
+    scrollTabla.setBackground(Color.WHITE);
+    scrollTabla.getViewport().setBackground(Color.WHITE);
+
+    // === Panel centrado con espacio alrededor para efecto "flotante" ===
+    JPanel panelTabla = new JPanel(new GridBagLayout());
+    panelTabla.setOpaque(false);
+    GridBagConstraints gbc = new GridBagConstraints();
+    gbc.gridx = 0;
+    gbc.gridy = 0;
+    gbc.insets = new Insets(40, 40, 40, 40); // espacio alrededor
+    panelTabla.add(scrollTabla, gbc);
+
+    // === Menú contextual para eliminar con estilo de botón ===
+    JPopupMenu menuEliminar = new JPopupMenu();
+    JMenuItem eliminarItem = new JMenuItem("Eliminar usuario");
+    eliminarItem.setBackground(new Color(8, 184, 223));
+    eliminarItem.setForeground(Color.WHITE);
+    eliminarItem.setFont(new Font("Segoe UI", Font.BOLD, 14));
+    eliminarItem.setOpaque(true);
+    eliminarItem.setBorder(BorderFactory.createEmptyBorder(8, 12, 8, 12));
+    eliminarItem.addActionListener(e -> eliminarUsuarioSeleccionado());
+    menuEliminar.add(eliminarItem);
+
+    tablaUsuarios.addMouseListener(new MouseAdapter() {
+        public void mousePressed(MouseEvent e) {
+            int fila = tablaUsuarios.rowAtPoint(e.getPoint());
+            if (fila >= 0) {
+                tablaUsuarios.setRowSelectionInterval(fila, fila);
+                if (SwingUtilities.isRightMouseButton(e)) {
+                    menuEliminar.show(tablaUsuarios, e.getX(), e.getY());
+                }
+            }
+        }
+    });
+
+    // === Botón actualizar con estilo consistente ===
+    JButton btnActualizar = new JButton("Actualizar cambios");
+    btnActualizar.setBackground(new Color(8, 184, 223));
+    btnActualizar.setForeground(Color.WHITE);
+    btnActualizar.setFont(new Font("Segoe UI", Font.BOLD, 14));
+    btnActualizar.setFocusPainted(false);
+    btnActualizar.setCursor(new Cursor(Cursor.HAND_CURSOR));
+    btnActualizar.addActionListener(e -> actualizarCambios());
+
+    JPanel panelBotones = new JPanel(new FlowLayout(FlowLayout.CENTER, 20, 20));
+    panelBotones.setOpaque(false);
+    panelBotones.add(btnActualizar);
+
+    // === Añadir todo a la ventana ===
+    add(panelBusqueda, BorderLayout.NORTH);     // búsqueda arriba a la izquierda
+    add(panelTabla, BorderLayout.CENTER);       // tabla centrada y flotante
+    add(panelBotones, BorderLayout.SOUTH);      // botón actualizar abajo
+
+    // === Cargar usuarios al iniciar ===
+    cargarTodosLosUsuarios();
+}
+
+
+
+    
+private void buscarUsuario() {
+    String idTexto = txtBuscarId.getText().trim();
+    if (idTexto.isEmpty()) {
+        cargarTodosLosUsuarios(); // Si está vacío, carga todos
+        return;
+    }
+
+    try {
+        int id = Integer.parseInt(idTexto);
+        usuario_model u = service.getUsuarioPorId(id);
+
+        modeloTabla.setRowCount(0); // Limpiar tabla
+        modeloTabla.addRow(new Object[]{
+            u.getId_usuario(),
+            u.getNombre_usuario(),
+            "*****",
+            u.getNombre_completo(),
+            u.getRol(),
+            u.getFecha_creacion() != null ? u.getFecha_creacion() : "Sin fecha"
+        });
+    } catch (NumberFormatException ex) {
+        JOptionPane.showMessageDialog(this, "⚠️ ID inválido.");
+    } catch (Exception ex) {
+        JOptionPane.showMessageDialog(this, "❌ Usuario no encontrado:\n" + ex.getMessage());
+    }
+}
+
+    
+private void eliminarUsuarioSeleccionado() {
+    int fila = tablaUsuarios.getSelectedRow();
+    if (fila == -1) {
+        JOptionPane.showMessageDialog(this, "⚠️ Selecciona un usuario para eliminar.");
+        return;
+    }
+
+    int confirm = JOptionPane.showConfirmDialog(this, "¿Eliminar este usuario?", "Confirmar", JOptionPane.YES_NO_OPTION);
+    if (confirm != JOptionPane.YES_OPTION) return;
+
+    try {
+        int id = Integer.parseInt(modeloTabla.getValueAt(fila, 0).toString());
+        service.deleteUsuario(id);
+        JOptionPane.showMessageDialog(this, "🗑️ Usuario eliminado correctamente.");
+        cargarTodosLosUsuarios();
+    } catch (Exception ex) {
+        JOptionPane.showMessageDialog(this, "❌ Error al eliminar:\n" + ex.getMessage());
+    }
+}
+
+
+private void actualizarCambios() {
+    try {
+        for (int i = 0; i < modeloTabla.getRowCount(); i++) {
+            int id = Integer.parseInt(modeloTabla.getValueAt(i, 0).toString());
+            String usuario = modeloTabla.getValueAt(i, 1).toString().trim();
+            String contrasena = modeloTabla.getValueAt(i, 2).toString().trim();
+            String nombre = modeloTabla.getValueAt(i, 3).toString().trim();
+            String rol = modeloTabla.getValueAt(i, 4).toString().trim();
+
+            // Validación de campos vacíos
+            if (usuario.isEmpty() || nombre.isEmpty() || rol.isEmpty()) {
+                JOptionPane.showMessageDialog(this, "⚠️ Campos vacíos en fila " + (i + 1));
+                continue;
+            }
+
+            // Validación de duplicado en nombre de usuario
+            if (nombreUsuarioDuplicado(usuario, id)) {
+                JOptionPane.showMessageDialog(this, "⚠️ El nombre de usuario '" + usuario + "' ya existe en otra fila.");
+                continue;
+            }
+
+            usuario_model actualizado = new usuario_model();
+            actualizado.setId_usuario(id); // por si el backend lo requiere
+            actualizado.setNombre_usuario(usuario);
+            actualizado.setNombre_completo(nombre);
+            actualizado.setRol(rol);
+
+            // Solo enviar contraseña si fue modificada
+            if (!contrasena.equals("*****") && !contrasena.isEmpty()) {
+                actualizado.setContrasena(contrasena);
+            }
+
+            // Depuración: imprimir JSON enviado
+            ObjectMapper mapper = new ObjectMapper();
+            String json = mapper.writeValueAsString(actualizado);
+            System.out.println("Actualizando ID: " + id);
+            System.out.println("JSON enviado: " + json);
+
+            service.actualizarUsuario(id, actualizado);
+        }
+
+        JOptionPane.showMessageDialog(this, "✅ Cambios actualizados correctamente.");
+        cargarTodosLosUsuarios();
+    } catch (Exception ex) {
+        JOptionPane.showMessageDialog(this, "❌ Error al actualizar:\n" + ex.getMessage());
+    }
+}
+
+private boolean nombreUsuarioDuplicado(String nombre, int idActual) {
+    for (int i = 0; i < modeloTabla.getRowCount(); i++) {
+        int idFila = Integer.parseInt(modeloTabla.getValueAt(i, 0).toString());
+        if (idFila == idActual) continue;
+
+        String otroNombre = modeloTabla.getValueAt(i, 1).toString().trim();
+        if (nombre.equalsIgnoreCase(otroNombre)) {
+            return true;
+        }
+    }
+    return false;
+}
+
+
+
+
+
+
+  private void cargarTodosLosUsuarios() {
+    modeloTabla.setRowCount(0); // Limpiar tabla
+
+    try {
+        List<usuario_model> usuarios = service.getTodosLosUsuarios();
+
+        for (usuario_model u : usuarios) {
+            modeloTabla.addRow(new Object[]{
+                u.getId_usuario(),
+                u.getNombre_usuario(),
+                "*****", // Contraseña oculta por seguridad
+                u.getNombre_completo(),
+                u.getRol(),
+                u.getFecha_creacion() != null ? u.getFecha_creacion() : "Sin fecha"
+            });
+        }
+    } catch (Exception ex) {
+        JOptionPane.showMessageDialog(this, "❌ Error al cargar usuarios:\n" + ex.getMessage());
+    }
+}
+
+
+
+
+
+    /**
+     * This method is called from within the constructor to initialize the form.
+     * WARNING: Do NOT modify this code. The content of this method is always
+     * regenerated by the Form Editor.
+     */
+    @SuppressWarnings("unchecked")
+    // <editor-fold defaultstate="collapsed" desc="Generated Code">//GEN-BEGIN:initComponents
+    private void initComponents() {
+
+        jPanel1 = new FondoPanel();
+        panelBotones = new javax.swing.JPanel();
+        jButton1 = new javax.swing.JButton();
+        create = new javax.swing.JButton();
+        panelSuperior = new javax.swing.JPanel();
+        jScrollPane1 = new javax.swing.JScrollPane();
+        jTable1 = new javax.swing.JTable();
+
+        setDefaultCloseOperation(javax.swing.WindowConstants.EXIT_ON_CLOSE);
+
+        jPanel1.setLayout(new org.netbeans.lib.awtextra.AbsoluteLayout());
+
+        jButton1.setText("Regresar");
+
+        create.setText("Guardar");
+        create.addActionListener(new java.awt.event.ActionListener() {
+            public void actionPerformed(java.awt.event.ActionEvent evt) {
+                createActionPerformed(evt);
+            }
+        });
+
+        javax.swing.GroupLayout panelBotonesLayout = new javax.swing.GroupLayout(panelBotones);
+        panelBotones.setLayout(panelBotonesLayout);
+        panelBotonesLayout.setHorizontalGroup(
+            panelBotonesLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(panelBotonesLayout.createSequentialGroup()
+                .addGap(242, 242, 242)
+                .addComponent(jButton1)
+                .addGap(36, 36, 36)
+                .addComponent(create)
+                .addContainerGap(205, Short.MAX_VALUE))
+        );
+        panelBotonesLayout.setVerticalGroup(
+            panelBotonesLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGroup(panelBotonesLayout.createSequentialGroup()
+                .addContainerGap(310, Short.MAX_VALUE)
+                .addGroup(panelBotonesLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.BASELINE)
+                    .addComponent(jButton1)
+                    .addComponent(create))
+                .addGap(77, 77, 77))
+        );
+
+        jPanel1.add(panelBotones, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, 630, 410));
+
+        jTable1.setModel(new javax.swing.table.DefaultTableModel(
+            new Object [][] {
+                {null, null, null, null},
+                {null, null, null, null},
+                {null, null, null, null},
+                {null, null, null, null}
+            },
+            new String [] {
+                "Title 1", "Title 2", "Title 3", "Title 4"
+            }
+        ));
+        jScrollPane1.setViewportView(jTable1);
+
+        javax.swing.GroupLayout panelSuperiorLayout = new javax.swing.GroupLayout(panelSuperior);
+        panelSuperior.setLayout(panelSuperiorLayout);
+        panelSuperiorLayout.setHorizontalGroup(
+            panelSuperiorLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGap(0, 630, Short.MAX_VALUE)
+            .addGroup(panelSuperiorLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, panelSuperiorLayout.createSequentialGroup()
+                    .addContainerGap(89, Short.MAX_VALUE)
+                    .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addContainerGap(89, Short.MAX_VALUE)))
+        );
+        panelSuperiorLayout.setVerticalGroup(
+            panelSuperiorLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addGap(0, 433, Short.MAX_VALUE)
+            .addGroup(panelSuperiorLayout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+                .addGroup(javax.swing.GroupLayout.Alignment.TRAILING, panelSuperiorLayout.createSequentialGroup()
+                    .addContainerGap(javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+                    .addComponent(jScrollPane1, javax.swing.GroupLayout.PREFERRED_SIZE, 267, javax.swing.GroupLayout.PREFERRED_SIZE)
+                    .addContainerGap(160, Short.MAX_VALUE)))
+        );
+
+        jPanel1.add(panelSuperior, new org.netbeans.lib.awtextra.AbsoluteConstraints(0, 0, -1, -1));
+
+        javax.swing.GroupLayout layout = new javax.swing.GroupLayout(getContentPane());
+        getContentPane().setLayout(layout);
+        layout.setHorizontalGroup(
+            layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addComponent(jPanel1, javax.swing.GroupLayout.DEFAULT_SIZE, javax.swing.GroupLayout.DEFAULT_SIZE, Short.MAX_VALUE)
+        );
+        layout.setVerticalGroup(
+            layout.createParallelGroup(javax.swing.GroupLayout.Alignment.LEADING)
+            .addComponent(jPanel1, javax.swing.GroupLayout.DEFAULT_SIZE, 427, Short.MAX_VALUE)
+        );
+
+        pack();
+    }// </editor-fold>//GEN-END:initComponents
+
+    private void createActionPerformed(java.awt.event.ActionEvent evt) {//GEN-FIRST:event_createActionPerformed
+    
+    }//GEN-LAST:event_createActionPerformed
+
+    /**
+     * @param args the command line arguments
+     */
+    public static void main(String args[]) {
+        /* Set the Nimbus look and feel */
+        //<editor-fold defaultstate="collapsed" desc=" Look and feel setting code (optional) ">
+        /* If Nimbus (introduced in Java SE 6) is not available, stay with the default look and feel.
+         * For details see http://download.oracle.com/javase/tutorial/uiswing/lookandfeel/plaf.html 
+         */
+        try {
+            for (javax.swing.UIManager.LookAndFeelInfo info : javax.swing.UIManager.getInstalledLookAndFeels()) {
+                if ("Nimbus".equals(info.getName())) {
+                    javax.swing.UIManager.setLookAndFeel(info.getClassName());
+                    break;
+                }
+            }
+        } catch (ClassNotFoundException ex) {
+            java.util.logging.Logger.getLogger(Consultar.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
+        } catch (InstantiationException ex) {
+            java.util.logging.Logger.getLogger(Consultar.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
+        } catch (IllegalAccessException ex) {
+            java.util.logging.Logger.getLogger(Consultar.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
+        } catch (javax.swing.UnsupportedLookAndFeelException ex) {
+            java.util.logging.Logger.getLogger(Consultar.class.getName()).log(java.util.logging.Level.SEVERE, null, ex);
+        }
+        //</editor-fold>
+        //</editor-fold>
+
+        /* Create and display the form */
+        java.awt.EventQueue.invokeLater(new Runnable() {
+            public void run() {
+                new Consultar().setVisible(true);
+            }
+        });
+    }
+
+    // Variables declaration - do not modify//GEN-BEGIN:variables
+    private javax.swing.JButton create;
+    private javax.swing.JButton jButton1;
+    private javax.swing.JPanel jPanel1;
+    private javax.swing.JScrollPane jScrollPane1;
+    private javax.swing.JTable jTable1;
+    private javax.swing.JPanel panelBotones;
+    private javax.swing.JPanel panelSuperior;
+    // End of variables declaration//GEN-END:variables
+class FondoPanel extends JPanel {
+    private Image imagen;
+
+    @Override
+    protected void paintComponent(Graphics g) {
+        super.paintComponent(g);
+        imagen = new ImageIcon(getClass().getResource("/imagenes/3.jpg")).getImage();
+        g.drawImage(imagen, 0, 0, getWidth(), getHeight(), this);
+    }
+}
+
+}
